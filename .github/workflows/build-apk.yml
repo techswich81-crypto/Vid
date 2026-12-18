@@ -11,7 +11,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Checkout
@@ -25,45 +25,54 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          accept-android-sdk-licenses: true
 
       - name: Extract source
         run: |
           unzip -q Seal-Vidmate-UI.zip
+          echo "Extracted contents:"
           ls -la Seal-main/
+          # Check if local.properties needed
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > Seal-main/local.properties
+          cat Seal-main/local.properties
 
       - name: Grant execute permission for gradlew
         run: chmod +x Seal-main/gradlew
 
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Build Debug APK
         working-directory: Seal-main
         run: |
-          ./gradlew assembleGenericDebug --stacktrace --no-daemon
+          ./gradlew assembleGenericDebug --stacktrace --no-daemon --info 2>&1 | tail -100
         env:
-          GRADLE_OPTS: "-Xmx4g -Dorg.gradle.daemon=false"
+          GRADLE_OPTS: "-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g"
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
 
-      - name: Find APK
-        id: find_apk
+      - name: List APK outputs
+        if: always()
         run: |
-          APK=$(find Seal-main/app/build/outputs -name "*.apk" | head -1)
-          echo "apk_path=$APK" >> $GITHUB_OUTPUT
-          echo "Found APK: $APK"
-          ls -lh $APK
+          echo "=== Looking for APKs ==="
+          find Seal-main/app/build/outputs -type f -name "*.apk" 2>/dev/null || echo "No APK found"
+          find Seal-main -name "*.apk" 2>/dev/null || true
 
       - name: Upload APK artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Seal-Vidmate-Debug-APK
-          path: Seal-main/app/build/outputs/apk/**/*.apk
+          path: |
+            Seal-main/app/build/outputs/apk/**/*.apk
           retention-days: 14
-
-      - name: Upload to Release (optional)
-        if: github.event_name == 'workflow_dispatch'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: Seal Vidmate UI Build #${{ github.run_number }}
-          files: Seal-main/app/build/outputs/apk/**/*.apk
-          draft: true
-          generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          if-no-files-found: warn
