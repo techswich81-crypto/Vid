@@ -33,7 +33,6 @@ jobs:
         run: |
           echo "Available zip files:"
           ls -lh *.zip || true
-          # Prefer the newest / numbered zip if present
           if [ -f "Seal-Vidmate-UI (1).zip" ]; then
             ZIP="Seal-Vidmate-UI (1).zip"
           elif [ -f "Seal-Vidmate-UI.zip" ]; then
@@ -44,22 +43,11 @@ jobs:
           echo "Using zip: $ZIP"
           unzip -q "$ZIP"
           echo "Extracted contents:"
-          ls -la Seal-main/ || ls -la
-          # Create local.properties
-          if [ -d Seal-main ]; then
-            echo "sdk.dir=$ANDROID_SDK_ROOT" > Seal-main/local.properties
-            cat Seal-main/local.properties
-          fi
+          ls -la Seal-main/
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > Seal-main/local.properties
 
       - name: Grant execute permission for gradlew
-        run: |
-          if [ -f Seal-main/gradlew ]; then
-            chmod +x Seal-main/gradlew
-          else
-            echo "gradlew not found!"
-            find . -name gradlew
-            exit 1
-          fi
+        run: chmod +x Seal-main/gradlew
 
       - name: Cache Gradle
         uses: actions/cache@v4
@@ -71,26 +59,33 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Build Debug APK
+      - name: Build Single Universal Debug APK
         working-directory: Seal-main
         run: |
-          ./gradlew assembleGenericDebug --stacktrace --no-daemon
+          # -PnoSplits = single APK (no ABI split), works on most phones
+          ./gradlew assembleGenericDebug -PnoSplits --stacktrace --no-daemon
         env:
           GRADLE_OPTS: "-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g"
 
-      - name: List APK outputs
-        if: always()
+      - name: List and pick the APK
+        id: apk
         run: |
-          echo "=== Looking for APKs ==="
-          find Seal-main/app/build/outputs -type f -name "*.apk" 2>/dev/null || echo "No APK found in outputs"
-          find . -name "*.apk" 2>/dev/null | head -20 || true
+          echo "=== All APKs found ==="
+          find Seal-main/app/build/outputs -type f -name "*.apk" -exec ls -lh {} \;
+          # Prefer universal / non-split APK
+          APK=$(find Seal-main/app/build/outputs -type f -name "*universal*.apk" | head -1)
+          if [ -z "$APK" ]; then
+            APK=$(find Seal-main/app/build/outputs -type f -name "*.apk" | head -1)
+          fi
+          echo "Selected APK: $APK"
+          echo "apk_path=$APK" >> $GITHUB_OUTPUT
+          ls -lh "$APK"
 
-      - name: Upload APK artifact
+      - name: Upload Single APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: Seal-Vidmate-Debug-APK
-          path: |
-            Seal-main/app/build/outputs/apk/**/*.apk
+          name: Seal-Vidmate-Phone-APK
+          path: ${{ steps.apk.outputs.apk_path }}
           retention-days: 14
-          if-no-files-found: warn
+          if-no-files-found: error
