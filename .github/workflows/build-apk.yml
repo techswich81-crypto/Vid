@@ -29,11 +29,14 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
           accept-android-sdk-licenses: true
 
-      - name: Find and extract source zip
+      - name: Find and extract latest source zip
         run: |
           echo "Available zip files:"
           ls -lh *.zip || true
-          if [ -f "Seal-Vidmate-UI (1).zip" ]; then
+          # Prefer highest numbered zip, then plain name
+          if [ -f "Seal-Vidmate-UI (2).zip" ]; then
+            ZIP="Seal-Vidmate-UI (2).zip"
+          elif [ -f "Seal-Vidmate-UI (1).zip" ]; then
             ZIP="Seal-Vidmate-UI (1).zip"
           elif [ -f "Seal-Vidmate-UI.zip" ]; then
             ZIP="Seal-Vidmate-UI.zip"
@@ -72,7 +75,6 @@ jobs:
         run: |
           echo "=== All APKs found ==="
           find Seal-main/app/build/outputs -type f -name "*.apk" -exec ls -lh {} \;
-          # Prefer universal / non-split APK
           APK=$(find Seal-main/app/build/outputs -type f -name "*universal*.apk" | head -1)
           if [ -z "$APK" ]; then
             APK=$(find Seal-main/app/build/outputs -type f -name "*.apk" | head -1)
