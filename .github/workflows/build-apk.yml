@@ -33,15 +33,23 @@ jobs:
         run: |
           echo "Available zip files:"
           ls -lh *.zip || true
-          # Prefer highest numbered zip, then plain name
-          if [ -f "Seal-Vidmate-UI (2).zip" ]; then
+          # Prefer highest numbered zip
+          if [ -f "Seal-Vidmate-UI (4).zip" ]; then
+            ZIP="Seal-Vidmate-UI (4).zip"
+          elif [ -f "Seal-Vidmate-UI (3).zip" ]; then
+            ZIP="Seal-Vidmate-UI (3).zip"
+          elif [ -f "Seal-Vidmate-UI (2).zip" ]; then
             ZIP="Seal-Vidmate-UI (2).zip"
           elif [ -f "Seal-Vidmate-UI (1).zip" ]; then
             ZIP="Seal-Vidmate-UI (1).zip"
           elif [ -f "Seal-Vidmate-UI.zip" ]; then
             ZIP="Seal-Vidmate-UI.zip"
           else
-            ZIP=$(ls -t *.zip | head -1)
+            ZIP=$(ls -t *.zip 2>/dev/null | head -1)
+          fi
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: No zip file found!"
+            exit 1
           fi
           echo "Using zip: $ZIP"
           unzip -q "$ZIP"
@@ -65,7 +73,6 @@ jobs:
       - name: Build Single Universal Debug APK
         working-directory: Seal-main
         run: |
-          # -PnoSplits = single APK (no ABI split), works on most phones
           ./gradlew assembleGenericDebug -PnoSplits --stacktrace --no-daemon
         env:
           GRADLE_OPTS: "-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g"
